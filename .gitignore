@@ -1,0 +1,15 @@
+# large binary artifacts — indexed in evidence/, not tracked
+*.bin
+*.img
+*.i64
+*.ko
+*.so
+*.apk
+*.zip
+*.tgz
+*.sarif
+.scratch/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
