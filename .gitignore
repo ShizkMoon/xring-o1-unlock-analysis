@@ -8,6 +8,17 @@
 *.zip
 *.tgz
 *.sarif
+# telegram export, 3.9 GB of media plus 40,055 third-party group messages; kept local
+# (docs cite evidence/ paths, the payloads stay on the analysis machine)
+evidence/
+
+# recon scratch: Telegram tdata session copy, downloaded apk/elf/uefi blobs, page snapshots
+.osint_scratch/
+
+# agent scratch notes, superseded by docs/
+.scout/
+.scout-notes.md
+
 .scratch/
 __pycache__/
 *.pyc
