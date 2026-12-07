@@ -279,4 +279,5 @@ bit0=1 -> DfxSwitch from NV:101011111110111110000100111111110
 5. `CheckBootloaderControl` 只在首启打印的原因。三种解释（缓存、条件编译、状态位）都没有证据。
 6. fastboot 模式的完整命令集。只有一份 `getvar all` 130 行后 `FAILED (Device is locked)` 的样本，`max-download-size` 536870912。
 7. token 的 16 字节设备 ID（`1d62d2cc...`）从什么派生。它不是 efuse die id，也不是 `ddr_data` 的记录。
-8. `0x35180000` 那 1 MiB ARM64 代码的归属。
+8. ~~`0x35180000` 那 1 MiB ARM64 代码的归属。~~ 已结案（`errata.md` 第 23 条）：
+   DT 标签 `rsv_mem_pvmfw@35180000`，pvmfw（AVF 保护虚拟机固件），不在解锁链上。

@@ -80,3 +80,28 @@
 22. **CardApp 0x0300 字段名**。jinghu-ta-cmd-fuzz.md §2.4 与
     jinghu-ta-read-primitive.md 两说冲突，后者声明以实测为准：+4 data_size、
     +8 data_type、+0xc length。重写正文采用后者（docs/03-tee/fuzz-results.md）。
+23. **`0x35180000` 那 1 MiB ARM64 代码的归属**。原列为未解决
+    （`docs/02-bootchain/uefi-mechanism.md` §11.8）。结案：DT 保留内存
+    `rsv_mem_pvmfw@35180000`（1 MiB，no-map=yes）与窗口逐字节对齐；镜像含
+    48 个 `hvc`、16 个 `eret`、零 `smc`、无真实文本串——pvmfw（AVF 保护
+    虚拟机固件）的运行画像吻合。不在解锁链上，方向关闭。
+24. **安全岛/协处理器 DRAM 明文可从 NS 侧捡拾**。证死：对照（pvmfw
+    `0x35180000`，两次均 `status=K`）可读的前提下，九个区域全部同步不可读
+    （`copy_from_kernel_nofault` 拦截，设备不崩）：bl31 `0x42880000`、
+    xrse `0x45480000`、xsps `0x42480000`、xspm `0x45780000`、
+    sec_lpctrl `0x45680000`、sec_sensorhub `0x43e80000`、
+    isp_aoc `0x35280000`、m85_image `0x49380000`、sec_isp_load `0xbf3fe000`。
+    xPU 防火墙在这些区域配置正确，「BL31 或 XRSE 明文」从 DRAM 捡拾判死，
+    `docs/05-surface/dead-ends.md` §7 复活条件 2 只剩外部样本一条路。
+    实验记录：`docs/02-bootchain/experiments/secure-region-probes.md`。
+25. **`rsv_mem_tee`（`0xa0a00000`，4 MiB，no-map=no）头部是 CA 凭据表**。
+    `{路径, SHA-256 hex}` 配对：`/odm/bin/mtd_mitee`、`/odm/bin/fidoca_mitee`、
+    `/odm/bin/mlipayd_mitee`、`/odm/bin/misecmedia`、
+    `/vendor/bin/hw/vendor.xring.camera.provider-service`。注意与第 21 条
+    的关系：实测执行层只查 exe 路径，表内哈希字段存在但是否参与校验未定。
+26. **VDSP T2/T3 未裁决口子**。2026-12-03 决定放弃裁决：xPU 对主设备
+    一视同仁的证据链闭合（九区全封 + LP SRAM 三重封死 + 15 目标翻译错误），
+    内核级 `iommu_map` 实验投入产出不成比例，不再投入。
+27. **boot_logo 解压面与崩溃联动两条观测/攻击面**。2026-12-03 决定封存，
+    不动：boot_logo 写入几乎必砖，崩溃触发成本过高。事实记录仍成立，
+    见 `docs/02-bootchain/uefi-mechanism.md` §12。
