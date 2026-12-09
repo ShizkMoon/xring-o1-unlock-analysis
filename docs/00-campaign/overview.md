@@ -12,6 +12,7 @@
 - **现在押的**：UEFI 面代码执行（链 B）。UEFI 自己就有 RPMB 写能力，拿到执行权等于拿到写原语，不需要 key。
 - **最大障碍**：UEFI 是 `0x9ABCDEF0` 加密容器，静态不可读，只能黑盒观测，而每轮观测要重启一次设备。
 - **设备状态（2026-12-05）**：主力机处于砖态（dtbo_b 验签失败循环），仅 fastboot 可达，锁态闸结构已测绘完毕。当前依赖外部突破口（Littlenine/Ennea 远程解锁或 SRC 披露）。全量状态与悬置线头见 `docs/00-campaign/device-state-2026-12-05.md`。
+- **优先级入口**：实验 DAG 与当前排序见 `docs/00-campaign/research-dag.md`。
 
 ## 1. 目标：什么叫"解锁"
 

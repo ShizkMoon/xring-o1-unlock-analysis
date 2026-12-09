@@ -55,6 +55,7 @@
 | BootROM 阶段抢 USB 枚举 | 两次完整开机，USB 零枚举直到 Android ADB 出现。正常 boot 不开 USB 控制器 | `errata.md:34` |
 | 拿「Dyn Part Table」「Dynamic_Loadable Num=12」当启动参数线索 | 这两行从未存在。101 个日志文件字节级扫描零命中，条目来自早期压缩摘要的幻觉 | `errata.md:20` |
 | 暴破 fastboot `oem` 动词 | 63 条探针里只有 `oem device-info` 放行，其余全部 `fb lock: true, operation not permitted`，连只读的 `oem info` 也不例外 | `jinghu-mitoken-oracle.md:170` |
+| BootROM EL1 物理读（42 个地址） | 一套读法全灭。低 2 MiB `rsv_mem_zero`（4 点）、XRSE 区（5 点）、LPCTRL 区（3 点）、xsps/bl31/isp_aoc 等安全区全 `-EFAULT`，是 pKVM stage-2 的拒；`0x35680000`（TEEOS 起点）、`0xf0000000`、`0xfe000000`、`0xfff00000`、`0xffff0000` 回 SError，是互联解码到从设备后被防火墙拒。WB 换 WC 后判定无一改变，排除属性不匹配。可读的非 RAM 区 6 处没有一处是掩膜 ROM（`0xbe000000` 是协处理器镜像加自描述表，其余是传感器共享内存、加密块、UFS 参数块、擦除态填充，再加一页不可信的 GICD 读数）。代价 13 次 oops，探 `0xf0200000`（arteris-noc）时 adb 失联、设备重启、root 丢失 | `C:/Repos/xiaomi-root/jinghu-dump/2026-11-30/bootrom/bootrom-probe-report.md:57`、`:179` |
 
 ## 5. 内核与服务
 

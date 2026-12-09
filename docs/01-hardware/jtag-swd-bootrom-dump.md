@@ -10,6 +10,7 @@
 - 脚本拒灌 ELF 是**写策略**（"do not load elf, it is after ec"），读侧没设防。零售机改写为纯 dump 用法即可。
 - lpcore 脚本里芯片名是 `xring_o3`——O1 平板的调试脚本与 O3 同源，XRSE 架构跨代一致。
 - **缺口**：`load_image xloader_usb.img 0x10000 bin` 要的是裸二进制，包内只有 `sec_xloader_usb.img`（熵 8.00 全加密）。JTAG 灌入恢复需要这个裸文件（来源：泄漏、另一台设备 dump、或 BootROM UART 模式下的内存 dump）。
+- **BootROM 的 EL1 物理读通道已死**（2026-11-30 实测，2026-12-07 才消化）：42 个地址探完，低 2 MiB、XRSE、LPCTRL、安全区全 `-EFAULT`，TZASC 一类回 SError，可读的非 RAM 区 6 处没有一处是 ROM；13 次 oops，探 `0xf0200000` 一带时设备重启丢 root。汇总在 `docs/05-surface/dead-ends.md` 第 4 节「BootROM EL1 物理读」，原始报告 `C:/Repos/xiaomi-root/jinghu-dump/2026-11-30/bootrom/bootrom-probe-report.md:3`。ROM 内容只剩两条路：JTAG 上核读（§4 第 3 步），或拿外部文件（§7）。
 
 ## 2. 硬件连接
 
@@ -57,9 +58,10 @@ dump_image xrse_ctrl_cf22.bin 0xCF22C000 0x1000
 dump_image noc_9e04.bin 0x9E046000 0x1000
 dump_image noc_9e20.bin 0x9E200000 0x4000
 dump_image pwr_9e1f.bin 0x9E1FF000 0x1000
-# BootROM 候选区——XRSE M-core 的 ROM 基址未知，扫这两段：
-dump_image rom_lo.bin 0x0 0x10000
-dump_image rom_hi.bin 0x84000 0x8000
+# BootROM 窗，不再是盲扫。0xbe000000 那张自描述表给出该核本地 _ROM = 0x00800000 + 0x058000（352 KiB）
+# 先按 §4 第 3 步确认核归属，再读这块窗；同一张表还有 _ILM 0x00900000/0x20000、
+# _DLM 0x02200000/0x70000、SRAM 0x00400000/0x14000、CI_M 0x7c050000/0xc000、CRAM 0xe0000000/0x190000
+dump_image rom_local_800000.bin 0x00800000 0x58000
 exit
 ```
 
@@ -69,7 +71,8 @@ exit
 
 1. **先跑 dump 脚本**（纯读，零风险）。能读出 LPCore SRAM = DAP 活，进入 2；全超时 = XRSE DAP 也被封，只剩 UART 一条路。
 2. **对比正常态/故障态内存**：砖机现状下 LPCore 在跑什么（xloader？xrse_fw？）——halt 后看 pc 与 SRAM 内容，与正常机 dump 对照。
-3. **找 BootROM 代码**：XRSE M-core 的 ROM 应该在低地址（0x0 附近）或独立 ROM 区，扫 0x0~0x10000 以外的候选：`0x30000000`、`0x40000000`、`0x80000000` 段。M-class 向量表特征：第一个字是初始 SP（指向 SRAM 顶部），第二个字是 reset handler 地址。
+3. **先定位核，再读 ROM 窗**（有靶读，不再盲扫）。依据是 `0xbe000000` 那段 12 MiB 镜像开头的一张地址空间描述表，6 条 12 字节项，格式 `{char name[4]; u32 base; u32 size}`（`C:/Repos/xiaomi-root/jinghu-dump/2026-11-30/bootrom/bootrom-probe-report.md:126`）：`_ROM` 本地 `0x00800000` 长 `0x058000`（352 KiB），另有 `_ILM` `0x00900000`/`0x20000`、`_DLM` `0x02200000`/`0x70000`、`SRAM` `0x00400000`/`0x14000`、`CI_M` `0x7c050000`/`0xc000`、`CRAM` `0xe0000000`/`0x190000`。顺序：先读 ID 定归属，再读 `0x00800000` 起 `0x058000`。向量表特征：首字是初始 SP（落在这颗核 SRAM 顶附近），次字是 reset handler 地址。
+   核归属（LP 还是 AOC）未定，读 ID 前不下结论。工厂脚本给的 LPCore 内存图是代码 `[0x10000,0x84000)`、栈顶 `0x95400`，描述表把 `SRAM` 放在 `0x00400000`，两套地址对不上。两种可能：描述表属于 AOC 而不是 LP；或者 LP 的译码在 halt 前后不同。定归属的办法按代价排：先读 `CPUID`（`0xE000ED00`，Cortex-M 通用）拿 implementer 与 partno；两颗核同型号分不出来，就两个候选地址各读一次 ROM 窗，谁的向量表像就归谁；仍分不出，再按 §6 的 `0xcf22c070/074`（XRSE halt）与 `0xcf22c064/068`（LPCore 启动地址）分别动一次，停下来的是哪颗就是哪颗。
 4. **恢复路径**（另算）：DAP 活 + 拿到 xloader_usb 裸文件 → 复刻工厂流程灌入 → 进入 FA5F 下载模式 → fdl.py 刷分区复活。没有裸文件时的退路：halt LPCore 后往 SRAM 直接写从正常机 LPCore dump 出的现场（恢复后验证）。
 
 ## 5. UART BootROM 旁路
@@ -80,6 +83,7 @@ BootROM（A-core 复位 ROM，不是 XRSE）只在 xloader 校验失败时进 UA
 - 代价：进去之后只有协议层交互，没有代码 dump——但协议本身是 fuzz 面（checkm8 式内存泄漏靠下载协议 bug）。
 - UART 也是测试垫，3 线（TX/RX/GND），FT232/CH340 皆可。
 - 风险：BootROM 下载模式可能同样要 sec_ 容器验签，能灌什么未知。
+- 这条路现在是 AP 侧唯一的 BootROM 交互面：EL1 物理读 2026-11-30 已证死（`docs/05-surface/dead-ends.md` 第 4 节）。
 
 ## 6. 已知寄存器速查（从工厂脚本提取）
 
@@ -99,7 +103,17 @@ BootROM（A-core 复位 ROM，不是 XRSE）只在 xloader 校验失败时进 UA
 
 LPCore 内存图：代码 `[0x10000,0x84000)`，栈顶 `0x95400`，入口 `pc=0x10400`、`xpsr=0x21000000`。
 
-## 7. 采购清单
+## 7. BootROM 二进制获取渠道
+
+仓内持有量是 0：本仓与 `jinghu-dump` 都没有 O1 的 BootROM 二进制；目前关于 ROM 的全部结论只有地址与尺寸（该核本地 `0x00800000`，352 KiB，见 §4 第 3 步）。渠道按可得性排：
+
+1. **直接问 Ennea**：已有联系，也是唯一有回话通道的一条（他 2026-12-02 向 SRC 报了 O1 BootROM，严重级受理，90 天披露，见 `docs/00-campaign/device-state-2026-12-05.md:73`）。
+2. **KuAn 的 `franklin_o1_bootrom` 原帖**：附件与私信。公开证据只有截图（【频道自称】级），`.i64`/`.bin` 从未公开，帖子要登录且可能删，截图里的内容不能当二进制用。
+3. **两个 SoC-BootROMs 收料仓的目录 watch**：`LittlenineEnnea/SoC-BootROMs` 与 `Zenofex/SoC-BootROMs`。2026-12-07 一查，两个仓都没有 `xring/` 目录，连收纳位都还没有。
+
+排序理由：1 有双向通道，且对方在做同一件事；2 有实物线索但只能靠私信；3 不占沟通成本，挂着等投稿。触发条件与到手后能裁决的问题见 `docs/00-campaign/research-dag.md:140`（E-ROM 行）。
+
+## 8. 采购清单
 
 | 项 | 预算 | 备注 |
 |---|---|---|

@@ -105,3 +105,30 @@
 27. **boot_logo 解压面与崩溃联动两条观测/攻击面**。2026-12-03 决定封存，
     不动：boot_logo 写入几乎必砖，崩溃触发成本过高。事实记录仍成立，
     见 `docs/02-bootchain/uefi-mechanism.md` §12。
+
+## 暖启动三实验（2026-12-07）
+
+28. **暖启动 dump 的「64 MB 低熵块=代码」作废，`w_62050000` 整窗全零出自读取失败**。
+    原结论：carve 报告把 `0x60000000` 一带的 64 MB 低熵块判为 UEFI 代码，据此认为
+    T1（UEFI 明文白盒）可以从暖启动 dump 直接切进去。
+    反转：机器码三重指标（`ret`、函数序言、`adrp;add` 配对）在四个暖启动窗全零
+    （`ret` 0、序言 0、`adrp;add` 9 对散在 47 MB 里），同套检测器在正对照
+    `control-ktext` 上数出 `ret` 14,942，零值是真的；那些低熵块是日志、数据与零页。
+    同时 E4b 查到 `w_62050000.bin` 两轮整 1 MiB 全零出自读取路径：
+    `AndroidFastbootApp.dll` 的 PC `0x620691F4` 正落该窗，代码在跑，那一 MiB 不可能是真零。
+    连带把 `0x60000000`-`0x63000000` 的 48 MB 零区性质打回未定：在可读区域内，
+    「代码页已清零」与「抓取盲区」两假设并存，裁决靠 E-cap 重抓。
+    实验记录：`docs/02-bootchain/experiments/uefi-code-extraction.md`。
+
+29. **2.875 s 被当成 UEFI 死线**。原判定：2.875 s 是静启动里 `RpmbGetHmac(159)`
+    的时刻，也是 UEFI 退出时刻；晚于此的 dump 必然已无密钥，暖启动抓取只有压在
+    2.9 s 前才有意义。
+    反转（E-prov，两轮 print ring 考证）：两轮抓取时 UEFI 都还活着。cycle2 的
+    ring 最新条目 `0x65eb3f9b`、`t=39.937697` s，fastboot 空闲窗 3.353058-39.459480 s
+    （`SetConfig Okay` 到 `RpmbGetHmac` 之间），全镜像无 `ExitBootServices`、无
+    `BootLinux` 字样；cycle1 的 ring 最新条目 `0x65f16f6f`、`t=1.143463` s。
+    2.875 s 记的是静启动的 token 读时刻，UEFI 并没有在这一刻退出。
+    后果一条：cycle2 落在 reset 路径上，抓取时刻密钥是否已抹，ring 里没有能排除的
+    证据，E4b 的 0 命中因此不能读成「密钥不在窗内」；采样窗口也不必再压到 2.9 s 前，
+    锁在 fastboot 空闲窗内即可。
+    实验记录：`docs/02-bootchain/experiments/rpmb-hmac-warmboot-sweep.md`。
